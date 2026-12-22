@@ -1,5 +1,7 @@
 # DAWless MIDI
+Please note - this is not supported but is maintained and secured by automation. This is open source freeware and just one of the tools I use, especially when jamming with the modular alongside my MPC.
 
+## Overview
 A macOS patchbay for playing hardware without a DAW: route any MIDI input to any MIDI output, choose exactly which devices receive MIDI clock, and watch everything that comes in. It also has MIDI Flicker's monitor, SysEx recorder and player, and test chord built in.
 
 ![DAWless MIDI](docs/screenshots/main-window.png)
