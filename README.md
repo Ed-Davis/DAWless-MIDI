@@ -1,4 +1,8 @@
 # DAWless MIDI
+
+[**Download the macOS DMG**](https://github.com/Ed-Davis/DAWless-MIDI/releases/download/v1.0-build6/DAWless.MIDI.1.0.6.dmg) · [All releases](https://github.com/Ed-Davis/DAWless-MIDI/releases)
+
+The download is a prerelease build. [Project page and latest download](https://skootaman.uk/apps/dawless-midi/).
 Please note - this is not supported but is maintained and secured by automation. This is open source freeware and just one of the tools I use, especially when jamming with the modular alongside my MPC.
 
 ## Overview
