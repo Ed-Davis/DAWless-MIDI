@@ -51,8 +51,8 @@ In the toolbar: **Pause** freezes the log (counters, lamps and SysEx recording k
 
 **SysEx and test panel** (from MIDI Flicker; hide or show it with the toolbar button on the right):
 - **Test Output** plays a C major chord at full velocity for half a second on the output and channel you choose.
-- **Record SysEx Dump** captures SysEx from any input, even while the log is paused. Save it as a .syx file.
-- **Play SysEx File** sends a .syx file, or your recording, to an output, with a gap between messages and an option to limit the speed to what a 5-pin MIDI cable can carry, for older samplers and synths.
+- **Record SysEx Dump** captures SysEx from any input, even while the log is paused. Save it as a .syx file. A recording holds up to 16 MB or 250,000 messages, then stops and tells you.
+- **Play SysEx File** sends a .syx file, or your recording, to an output, with a gap between messages and an option to limit the speed to what a 5-pin MIDI cable can carry, for older samplers and synths. Files can be up to 16 MB or 250,000 messages.
 
 **Devices come and go.** Plug devices in and out freely. Routes to a device that isn't connected stay in the matrix (greyed out) and work again when it's plugged back in, even if macOS gives it a new ID. Right-click a greyed-out device to forget it.
 

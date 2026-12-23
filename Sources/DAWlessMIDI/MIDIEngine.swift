@@ -80,7 +80,10 @@ final class MIDIEngine: @unchecked Sendable {
     /// Everything received, waiting for the monitor to collect it.
     private let monitorLock = NSLock()
     private var monitorQueue: [RawMIDIEvent] = []
+    private var monitorQueueBytes = 0
+    private var monitorLostSysEx = false
     private static let maxMonitorQueue = 100_000
+    private static let maxMonitorQueueBytes = 32 << 20
 
     /// Called on the main thread when devices come or go.
     var onDevicesChanged: (() -> Void)?
@@ -325,19 +328,27 @@ final class MIDIEngine: @unchecked Sendable {
     private func queueForMonitor(_ messages: [[UInt8]], from device: DeviceID) {
         let now = Date()
         monitorLock.lock()
-        for m in messages where monitorQueue.count < Self.maxMonitorQueue {
+        for m in messages {
+            guard monitorQueue.count < Self.maxMonitorQueue, m.count <= Self.maxMonitorQueueBytes - monitorQueueBytes else {
+                if m.first == 0xF0 { monitorLostSysEx = true }
+                continue
+            }
+            monitorQueueBytes += m.count
             monitorQueue.append(RawMIDIEvent(time: now, sourceID: device.uniqueID, sourceName: device.name, bytes: m))
         }
         monitorLock.unlock()
     }
 
-    /// Hands over everything received since the last call.
-    func drainMonitor() -> [RawMIDIEvent] {
+    /// Hands over everything received since the last call, and whether any SysEx
+    /// had to be dropped because the queue was full.
+    func drainMonitor() -> (events: [RawMIDIEvent], lostSysEx: Bool) {
         monitorLock.lock()
         defer { monitorLock.unlock() }
-        guard !monitorQueue.isEmpty else { return [] }
-        let out = monitorQueue
+        guard !monitorQueue.isEmpty else { return ([], false) }
+        let out = (monitorQueue, monitorLostSysEx)
         monitorQueue.removeAll(keepingCapacity: true)
+        monitorQueueBytes = 0
+        monitorLostSysEx = false
         return out
     }
 

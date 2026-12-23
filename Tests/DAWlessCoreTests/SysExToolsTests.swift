@@ -93,6 +93,69 @@ final class SysExFileTests: XCTestCase {
         XCTAssertEqual(loaded[1], messages[1])
     }
 
+    // MARK: - Limits
+
+    private func file(_ bytes: [UInt8]) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("test_\(UUID().uuidString).syx")
+        try Data(bytes).write(to: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testLoadStopsAtTheByteLimit() throws {
+        let url = try file([0xF0, 1, 2, 3, 0xF7])
+        XCTAssertEqual(try SysExFile.load(url, maxBytes: 5), [[0xF0, 1, 2, 3, 0xF7]])
+        XCTAssertThrowsError(try SysExFile.load(url, maxBytes: 4)) { XCTAssertEqual($0 as? SysExFile.LoadError, .tooBig) }
+    }
+
+    func testLoadStopsAtTheMessageLimit() throws {
+        let url = try file([0xF0, 0xF7, 0xF0, 0xF7, 0xF0, 0xF7])
+        XCTAssertEqual(try SysExFile.load(url, maxMessages: 3).count, 3)
+        XCTAssertThrowsError(try SysExFile.load(url, maxMessages: 2)) { XCTAssertEqual($0 as? SysExFile.LoadError, .tooManyMessages) }
+    }
+
+    func testLoadRefusesAHugeFileWithoutReadingItAll() throws {
+        let url = try file([])
+        let handle = try FileHandle(forWritingTo: url)
+        try handle.truncate(atOffset: 1 << 40)     // 1 TB, but takes no room on the disk
+        try handle.close()
+        XCTAssertThrowsError(try SysExFile.load(url)) { XCTAssertEqual($0 as? SysExFile.LoadError, .tooBig) }
+    }
+
+    func testLoadReadsAFileAcrossSeveralParts() throws {
+        let message = [0xF0] + [UInt8](repeating: 5, count: 3 << 20) + [0xF7]
+        XCTAssertEqual(try SysExFile.load(file(message)), [message])
+    }
+
+    func testRecordingStopsAtTheByteLimit() {
+        var r = SysExRecording(maxBytes: 7, maxMessages: 10)
+        XCTAssertTrue(r.append(contentsOf: [[0xF0, 1, 0xF7]]))
+        XCTAssertFalse(r.append(contentsOf: [[0xF0, 2, 0xF7], [0xF0, 3, 0xF7], [0xF7]]))
+        XCTAssertEqual(r.messages, [[0xF0, 1, 0xF7], [0xF0, 2, 0xF7]], "nothing is cut short or skipped over")
+        XCTAssertEqual(r.bytes, 6)
+    }
+
+    func testRecordingStopsAtTheMessageLimit() {
+        var r = SysExRecording(maxBytes: 100, maxMessages: 2)
+        XCTAssertFalse(r.append(contentsOf: [[0xF0, 0xF7], [0xF0, 0xF7], [0xF0, 0xF7]]))
+        XCTAssertEqual(r.messages.count, 2)
+    }
+
+    func testLogExcess() {
+        func excess(_ sizes: [Int], maxCount: Int = 100, slack: Int = 0, maxBytes: Int = 1000) -> Int {
+            SysExLimit.excess(count: sizes.count, maxCount: maxCount, slack: slack, maxBytes: maxBytes) { sizes[$0] }
+        }
+        XCTAssertEqual(excess([]), 0)
+        XCTAssertEqual(excess([1, 1, 1]), 0)
+        XCTAssertEqual(excess([1, 1, 1, 1, 1], maxCount: 3), 2)
+        XCTAssertEqual(excess([1, 1, 1, 1], maxCount: 3, slack: 1), 0)
+        XCTAssertEqual(excess([400, 400, 400, 200]), 1)
+        XCTAssertEqual(excess([500, 500]), 0)
+        XCTAssertEqual(excess([1, 5000]), 1, "the newest is kept even when it's over by itself")
+        XCTAssertEqual(excess([5000]), 0)
+        XCTAssertEqual(excess([900, 1, 1, 1, 200], maxCount: 3), 2)
+    }
+
     // MARK: - UMP.wordCount
 
     func testWordCountFor1WordTypes() {

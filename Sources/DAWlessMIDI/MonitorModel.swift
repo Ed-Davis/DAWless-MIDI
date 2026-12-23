@@ -68,8 +68,9 @@ final class MonitorModel: ObservableObject {
 
     // MARK: SysEx recorder
     @Published var isRecording = false
-    @Published private(set) var recorded: [[UInt8]] = []
-    @Published private(set) var recordedBytes = 0
+    @Published private var recording = SysExRecording()
+    var recorded: [[UInt8]] { recording.messages }
+    var recordedBytes: Int { recording.bytes }
 
     // MARK: SysEx player
     @Published private(set) var playerMessages: [[UInt8]] = []
@@ -130,8 +131,12 @@ final class MonitorModel: ObservableObject {
 
     private func tick() {
         let now = Date()
-        if let incoming = engine?.drainMonitor(), !incoming.isEmpty, !demoMode {
-            process(incoming)
+        if let incoming = engine?.drainMonitor(), !incoming.events.isEmpty, !demoMode {
+            process(incoming.events)
+            if incoming.lostSysEx && isRecording {
+                isRecording = false
+                errorMessage = "SysEx was arriving faster than the app could keep up, so recording has stopped. Some messages near the end are missing."
+            }
         }
 
         var active = Set<Slot>()
@@ -199,8 +204,10 @@ final class MonitorModel: ObservableObject {
         totalCount += added
         if latestSender != lastSourceName { lastSourceName = latestSender }
         if !newRecorded.isEmpty {
-            recorded.append(contentsOf: newRecorded)
-            recordedBytes += newRecorded.reduce(0) { $0 + $1.count }
+            if !recording.append(contentsOf: newRecorded) {
+                isRecording = false
+                errorMessage = "The recording is full, so it has stopped. It holds up to \(SysExLimit.size) or \(SysExLimit.messages) messages. Everything before that is kept. Save it, then clear it to record more."
+            }
         }
         if logChanged {
             trimLogs()
@@ -223,13 +230,15 @@ final class MonitorModel: ObservableObject {
     }
 
     private func trimLogs() {
-        let slack = 500
-        if allLog.count > Self.logLimit + slack { allLog.removeFirst(allLog.count - Self.logLimit) }
+        allLog.removeFirst(Self.excess(allLog))
         for key in Array(logs.keys) {
-            if let count = logs[key]?.count, count > Self.logLimit + slack {
-                logs[key]!.removeFirst(count - Self.logLimit)
-            }
+            let n = Self.excess(logs[key] ?? [])
+            if n > 0 { logs[key]?.removeFirst(n) }
         }
+    }
+
+    private static func excess(_ log: [MIDIEvent]) -> Int {
+        SysExLimit.excess(count: log.count, maxCount: logLimit, slack: 500, maxBytes: SysExLimit.bytes) { log[$0].bytes.count }
     }
 
     private func refreshVisibleLog() {
@@ -296,8 +305,7 @@ final class MonitorModel: ObservableObject {
     // MARK: - SysEx recorder
 
     func clearRecording() {
-        recorded = []
-        recordedBytes = 0
+        recording = SysExRecording()
     }
 
     func saveRecording() { saveSysEx(recorded, defaultName: "SysEx Dump.syx") }
@@ -348,7 +356,7 @@ final class MonitorModel: ObservableObject {
             playerFileName = url.lastPathComponent
             sendStatus = ""
         } catch {
-            errorMessage = "Couldn't open the file: \(error.localizedDescription)"
+            errorMessage = "Couldn't open \(url.lastPathComponent). \(error.localizedDescription)"
         }
     }
 
